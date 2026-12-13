@@ -1,0 +1,37 @@
+# project.yml
+# XcodeGen settings. XcodeGen reads this file on a Mac and creates the
+# TipCalculator.xcodeproj project that Xcode uses to build the iOS app.
+
+name: TipCalculator
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+
+targets:
+  TipCalculator:
+    type: application
+    platform: iOS
+    sources:
+      - TipCalculator
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.tipcalculator
+        PRODUCT_NAME: TipCalculator
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Tip Calculator
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
+
+schemes:
+  TipCalculator:
+    build:
+      targets:
+        TipCalculator: all
+    run:
+      config: Debug
