@@ -1,0 +1,101 @@
+# ios-screenshots.yml
+# GitHub Actions workflow. It runs on a free macOS computer provided by GitHub,
+# builds the iOS app with Xcode, runs it in the iOS Simulator, and saves
+# screenshots of each feature. Place this file at:
+#   .github/workflows/ios-screenshots.yml
+
+name: iOS Simulator Screenshots
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-and-screenshot:
+    runs-on: macos-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Arrange the files into the project folder layout
+        run: |
+          # The files were uploaded through the GitHub website without folders,
+          # so move them into the layout that project.yml expects.
+          if [ -f project.yml ]; then
+            mkdir -p iOS/TipCalculator
+            mv *.swift iOS/TipCalculator/
+            mv project.yml iOS/
+          fi
+          find iOS -type f
+
+      - name: Show the Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Create the Xcode project
+        working-directory: iOS
+        run: xcodegen generate
+
+      - name: Build the app for the iOS Simulator
+        working-directory: iOS
+        run: |
+          xcodebuild -project TipCalculator.xcodeproj \
+            -scheme TipCalculator \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Start an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          for runtime in sorted(devices, reverse=True):
+              if 'iOS' in runtime:
+                  for d in devices[runtime]:
+                      if d['name'].startswith('iPhone'):
+                          print(d['udid']); sys.exit(0)
+          ")
+          echo "Using simulator $UDID"
+          xcrun simctl list devices | grep "$UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Install the app and take screenshots
+        run: |
+          APP=iOS/build/Build/Products/Debug-iphonesimulator/TipCalculator.app
+          BUNDLE=com.example.tipcalculator
+          mkdir -p screenshots
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryLevel 100 --batteryState charged || true
+          xcrun simctl install "$UDID" "$APP"
+
+          # take NAME [VARIABLES...]: relaunch the app with sample values, then save a screenshot.
+          take() {
+            NAME=$1; shift
+            xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+            env "$@" xcrun simctl launch "$UDID" "$BUNDLE"
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "screenshots/$NAME.png"
+            echo "Saved $NAME.png"
+          }
+
+          take ios-01-starting-screen
+          take ios-02-bill-entered-18-percent SIMCTL_CHILD_DEMO_BILL=48.50
+          take ios-03-tip-20-percent SIMCTL_CHILD_DEMO_BILL=48.50 SIMCTL_CHILD_DEMO_TIP=20
+          take ios-04-split-3-people SIMCTL_CHILD_DEMO_BILL=48.50 SIMCTL_CHILD_DEMO_TIP=20 SIMCTL_CHILD_DEMO_PEOPLE=3
+          take ios-05-invalid-input SIMCTL_CHILD_DEMO_BILL=abc
+
+          # Dark mode, to show iOS adapting the same screen automatically.
+          xcrun simctl ui "$UDID" appearance dark || true
+          take ios-06-dark-mode SIMCTL_CHILD_DEMO_BILL=48.50 SIMCTL_CHILD_DEMO_TIP=20 SIMCTL_CHILD_DEMO_PEOPLE=3
+
+      - name: Save the screenshots for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-screenshots
+          path: screenshots/
